@@ -1,0 +1,46 @@
+name: Windows RDP via GitHub
+
+on:
+  workflow_dispatch: # تشغيل يدوي
+  schedule:
+    - cron: '0 */6 * * *' # يعيد التشغيل كل 6 ساعات
+
+jobs:
+  create-rdp:
+    runs-on: windows-latest
+    steps:
+      - name: Install Azure CLI
+        run: |
+          Invoke-WebRequest -Uri https://aka.ms/installazurecliwindows -OutFile .\AzureCLI.msi
+          Start-Process msiexec.exe -Wait -ArgumentList '/I AzureCLI.msi /quiet'
+      
+      - name: Login to Azure
+        run: az login --service-principal -u $env:AZURE_APP_ID -p $env:AZURE_PASSWORD --tenant $env:AZURE_TENANT_ID
+
+      - name: Create VM
+        run: |
+          $resourceGroup = "github-rdp"
+          $vmName = "win-vm"
+          az group create --name $resourceGroup --location eastus
+          az vm create --resource-group $resourceGroup --name $vmName --image MicrosoftWindowsDesktop:Windows-10:21h1-ent:latest --size Standard_B1s --admin-username adminuser --admin-password $env:VM_PASSWORD
+          az vm open-port --port 3389 --resource-group $resourceGroup --name $vmName
+
+      - name: Get VM IP
+        id: get-ip
+        run: |
+          $ip = (az vm show -d -g github-rdp -n win-vm --query publicIps -o tsv)
+          echo "RDP_IP=$ip" >> $env:GITHUB_ENV
+
+      - name: Show IP
+        run: Write-Host "Your RDP IP is: $env:RDP_IP"
+
+      - name: Wait for 6 hours
+        timeout-minutes: 360
+        run: Start-Sleep -Seconds 21600
+
+  cleanup:
+    needs: create-rdp
+    runs-on: windows-latest
+    steps:
+      - name: Cleanup Resources
+        run: az group delete --name github-rdp --yes --no-wait
