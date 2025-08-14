@@ -32,8 +32,6 @@ jobs:
           echo "RDP_IP=$ip" >> $env:GITHUB_ENV
 
       - name: Show IP
-        run: Write-Host "Your RDP IP is: $env:RDP_IP"
-
       - name: Wait for 6 hours
         timeout-minutes: 360
         run: Start-Sleep -Seconds 21600
